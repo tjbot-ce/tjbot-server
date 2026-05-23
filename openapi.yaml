@@ -1,0 +1,799 @@
+openapi: 3.1.0
+info:
+  title: TJBot Server API
+  version: 0.1.0
+  description: |
+    HTTP API for controlling TJBot via node-tjbotlib.
+
+    Notes:
+    - TJBot is initialized on server startup (not via API).
+    - Payload schemas are JSON Schema-compatible and intended for AJV validation.
+servers:
+  - url: http://localhost:8765
+    description: Local development server
+
+tags:
+  - name: Status
+  - name: Listen
+  - name: See
+  - name: Shine
+  - name: Speak
+  - name: Wave
+
+paths:
+  /api/v1/status:
+    get:
+      tags: [Status]
+      summary: Get server and TJBot runtime status
+      operationId: getStatus
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/listen:
+    post:
+      tags: [Listen]
+      summary: Listen once and return final transcript
+      description: Calls TJBot offline listen mode and returns a single transcript.
+      operationId: listenOnce
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Final transcript
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListenResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/listen/stream:
+    get:
+      tags: [Listen]
+      summary: Stream listen partial/final results via SSE
+      description: |
+        Opens a Server-Sent Events stream and emits transcription events.
+
+        Events:
+        - partial: incremental transcript text
+        - final: final transcript text
+        - done: stream completion marker
+        - error: structured error payload
+      operationId: listenStream
+      responses:
+        '200':
+          description: SSE stream established
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                partialThenFinal:
+                  value: |
+                    event: partial
+                    data: {"text":"turn"}
+
+                    event: partial
+                    data: {"text":"turn on"}
+
+                    event: final
+                    data: {"text":"turn on the light"}
+
+                    event: done
+                    data: {}
+        '409':
+          description: A streaming listen session is already active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/see:
+    post:
+      tags: [See]
+      summary: Capture an image
+      description: |
+        Captures one image from TJBot camera.
+        - responseFormat=base64 returns JSON payload.
+        - responseFormat=binary returns image bytes.
+      operationId: see
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeeRequest'
+      responses:
+        '200':
+          description: Captured image
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeeBase64Response'
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/vision/detect-objects:
+    post:
+      tags: [See]
+      summary: Detect objects in an image
+      operationId: detectObjects
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInputRequest'
+      responses:
+        '200':
+          description: Detected objects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectDetectionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/vision/classify-image:
+    post:
+      tags: [See]
+      summary: Classify an image
+      operationId: classifyImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInputRequest'
+      responses:
+        '200':
+          description: Image classifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageClassificationResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/vision/detect-faces:
+    post:
+      tags: [See]
+      summary: Detect faces in an image
+      operationId: detectFaces
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInputRequest'
+      responses:
+        '200':
+          description: Face detection result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceDetectionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/vision/describe-image:
+    post:
+      tags: [See]
+      summary: Describe an image in natural language
+      operationId: describeImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInputRequest'
+      responses:
+        '200':
+          description: Image description
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageDescriptionResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/shine:
+    post:
+      tags: [Shine]
+      summary: Set LED color
+      operationId: shine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShineRequest'
+      responses:
+        '200':
+          description: LED color set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/pulse:
+    post:
+      tags: [Shine]
+      summary: Pulse LED color once
+      operationId: pulse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PulseRequest'
+      responses:
+        '200':
+          description: LED pulse completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/shine/colors:
+    get:
+      tags: [Shine]
+      summary: List recognized color names
+      operationId: getShineColors
+      responses:
+        '200':
+          description: Recognized colors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShineColorsResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/shine/random:
+    get:
+      tags: [Shine]
+      summary: Return a random recognized color name
+      operationId: getRandomColor
+      responses:
+        '200':
+          description: Random color
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RandomColorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/speak:
+    post:
+      tags: [Speak]
+      summary: Synthesize and speak text
+      operationId: speak
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpeakRequest'
+      responses:
+        '200':
+          description: Speech completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/play:
+    post:
+      tags: [Speak]
+      summary: Play an audio file
+      operationId: play
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayRequest'
+      responses:
+        '200':
+          description: Playback completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/wave:
+    post:
+      tags: [Wave]
+      summary: Wave TJBot arm once
+      operationId: wave
+      responses:
+        '200':
+          description: Wave completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/arm/back:
+    post:
+      tags: [Wave]
+      summary: Move arm to back position
+      operationId: armBack
+      responses:
+        '200':
+          description: Arm moved to back position
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/arm/raise:
+    post:
+      tags: [Wave]
+      summary: Raise arm
+      operationId: raiseArm
+      responses:
+        '200':
+          description: Arm raised
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/arm/lower:
+    post:
+      tags: [Wave]
+      summary: Lower arm
+      operationId: lowerArm
+      responses:
+        '200':
+          description: Arm lowered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+components:
+  responses:
+    ErrorResponse:
+      description: Structured error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    OkResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          $ref: '#/components/schemas/ApiError'
+
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+        details:
+          type: array
+          items:
+            type: object
+
+    StatusResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [initialized, activeListenStream]
+          properties:
+            initialized:
+              type: boolean
+            rpiModel:
+              type: string
+            activeListenStream:
+              type: boolean
+            lastKnown:
+              type: object
+              additionalProperties: false
+              properties:
+                color:
+                  type: string
+                speechText:
+                  type: string
+                audioFile:
+                  type: string
+                armAction:
+                  type: string
+                updatedAt:
+                  type: string
+                  format: date-time
+
+    ShineRequest:
+      type: object
+      additionalProperties: false
+      required: [color]
+      properties:
+        color:
+          type: string
+          minLength: 1
+
+    PulseRequest:
+      type: object
+      additionalProperties: false
+      required: [color]
+      properties:
+        color:
+          type: string
+          minLength: 1
+        duration:
+          type: number
+          minimum: 0.5
+          maximum: 2.0
+          default: 1.0
+
+    ShineColorsResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [colors]
+          properties:
+            colors:
+              type: array
+              items:
+                type: string
+
+    RandomColorResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [color]
+          properties:
+            color:
+              type: string
+
+    SpeakRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+
+    PlayRequest:
+      type: object
+      additionalProperties: false
+      required: [soundFile]
+      properties:
+        soundFile:
+          type: string
+          minLength: 1
+
+    ListenResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [transcript]
+          properties:
+            transcript:
+              type: string
+
+    SeeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        responseFormat:
+          type: string
+          enum: [base64, binary]
+          default: base64
+
+    SeeBase64Response:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [imageBase64, mimeType]
+          properties:
+            imageBase64:
+              type: string
+              contentEncoding: base64
+            mimeType:
+              type: string
+              example: image/jpeg
+
+    VisionInputRequest:
+      type: object
+      additionalProperties: false
+      oneOf:
+        - required: [imagePath]
+        - required: [imageBase64]
+      properties:
+        imagePath:
+          type: string
+          minLength: 1
+        imageBase64:
+          type: string
+          minLength: 1
+          contentEncoding: base64
+
+    ObjectDetectionResult:
+      type: object
+      additionalProperties: false
+      required: [label, confidence, bbox]
+      properties:
+        label:
+          type: string
+        confidence:
+          type: number
+        bbox:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+
+    ObjectDetectionResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [results]
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/ObjectDetectionResult'
+
+    ImageClassificationResult:
+      type: object
+      additionalProperties: false
+      required: [label, confidence]
+      properties:
+        label:
+          type: string
+        confidence:
+          type: number
+
+    ImageClassificationResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [results]
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/ImageClassificationResult'
+
+    Landmark:
+      type: object
+      additionalProperties: false
+      required: [x, y]
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+        type:
+          type: string
+
+    FaceHeadPose:
+      type: object
+      additionalProperties: false
+      required: [roll, yaw, pitch]
+      properties:
+        roll:
+          type: number
+        yaw:
+          type: number
+        pitch:
+          type: number
+
+    FaceQualityMetrics:
+      type: object
+      additionalProperties: false
+      properties:
+        blurValue:
+          type: number
+        exposure:
+          type: string
+          enum: [underExposed, goodExposure, overExposed]
+        noise:
+          type: number
+
+    FaceOcclusion:
+      type: object
+      additionalProperties: false
+      required: [eyeOccluded, foreheadOccluded, mouthOccluded]
+      properties:
+        eyeOccluded:
+          type: boolean
+        foreheadOccluded:
+          type: boolean
+        mouthOccluded:
+          type: boolean
+
+    FaceDetectionMetadata:
+      type: object
+      additionalProperties: false
+      required: [boundingBox, confidence, landmarks]
+      properties:
+        boundingBox:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+        confidence:
+          type: number
+        landmarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Landmark'
+        headPose:
+          $ref: '#/components/schemas/FaceHeadPose'
+        qualityMetrics:
+          $ref: '#/components/schemas/FaceQualityMetrics'
+        occlusion:
+          $ref: '#/components/schemas/FaceOcclusion'
+
+    FaceDetectionResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [isFaceDetected, metadata]
+          properties:
+            isFaceDetected:
+              type: boolean
+            metadata:
+              type: array
+              items:
+                $ref: '#/components/schemas/FaceDetectionMetadata'
+
+    ImageDescriptionResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, data]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [description, confidence]
+          properties:
+            description:
+              type: string
+            confidence:
+              type: number
